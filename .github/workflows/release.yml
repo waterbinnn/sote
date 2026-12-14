@@ -1,0 +1,93 @@
+# prod 브랜치에 push 되면 공증된 Sote.zip 을 만들어 GitHub 릴리스로 올린다.
+# 버전은 build.sh 의 CFBundleShortVersionString 을 따르고, 같은 버전 릴리스가 이미 있으면 건너뛴다.
+#
+# 필요한 저장소 시크릿 (Settings → Secrets and variables → Actions):
+#   DEVELOPER_ID_P12           Developer ID Application 인증서(.p12)를 base64 로 인코딩한 값
+#                              base64 -i cert.p12 | pbcopy
+#   DEVELOPER_ID_P12_PASSWORD  .p12 내보낼 때 정한 암호
+#   APPLE_ID                   공증에 쓰는 Apple ID 이메일
+#   APPLE_APP_PASSWORD         appleid.apple.com 에서 발급한 앱 암호
+#   APPLE_TEAM_ID              팀 ID (PX5UDD7799)
+name: Release
+
+on:
+  push:
+    branches: [prod]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(sed -n 's/.*<key>CFBundleShortVersionString<\/key><string>\(.*\)<\/string>.*/\1/p' build.sh)
+          [ -n "$VERSION" ] || { echo "build.sh 에서 버전을 찾지 못했습니다." >&2; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION 릴리스가 이미 있어 건너뜁니다. build.sh 의 버전을 올려 주세요."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Import signing certificate
+        if: steps.version.outputs.exists == 'false'
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Store notary credentials
+        if: steps.version.outputs.exists == 'false'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcrun notarytool store-credentials sote \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_APP_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --keychain "$RUNNER_TEMP/build.keychain-db"
+
+      - name: Build and notarize
+        if: steps.version.outputs.exists == 'false'
+        run: ./release.sh
+
+      - name: Create GitHub release
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" Sote.zip \
+            --title "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --generate-notes
+
+      - name: Clean up keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true
