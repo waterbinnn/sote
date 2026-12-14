@@ -3,7 +3,7 @@ import AppKit
 /// 스티커 모양. 좌표는 0~1로 정규화된 값, y는 아래로 증가(flipped)한다.
 /// rawValue 는 저장 데이터에 쓰이므로 이름이 바뀌어도 그대로 둔다.
 enum Style: String, Codable, CaseIterable {
-    case cloud, thought, bubble, lime, oval, heart, burst, rays, potato, shout, box
+    case cloud, thought, bubble, lime, oval, heart, burst, rays, potato, shout, box, snowman, tree
 
     // 없어진 모양(티셔츠, 라벨, 배너, 테이프 메모, UFO 등)이 저장돼 있어도 나머지 메모를 잃지 않도록 구름으로 대체한다.
     init(from decoder: Decoder) throws {
@@ -26,6 +26,8 @@ enum Style: String, Codable, CaseIterable {
         case .potato: "Potato"
         case .shout: "Shout"
         case .box: "Square"
+        case .snowman: "Snowman"
+        case .tree: "Tree"
         }
     }
 
@@ -43,6 +45,8 @@ enum Style: String, Codable, CaseIterable {
         case .potato: "I'm just\na talking\npotato"
         case .shout: "Busy doing\nnothing."
         case .box: "Nope,\nnot this"
+        case .snowman: "Stay cool~"
+        case .tree: "Merry\nwhatever♪"
         }
     }
 
@@ -59,13 +63,16 @@ enum Style: String, Codable, CaseIterable {
         case .potato: NSSize(width: 110, height: 130)
         case .shout: NSSize(width: 180, height: 76)
         case .box: NSSize(width: 120, height: 105)
+        case .snowman: NSSize(width: 130, height: 170)
+        case .tree: NSSize(width: 150, height: 180)
         }
     }
 
     /// 추천 색. 메모마다 팔레트에서 다른 색을 고를 수 있다.
     var fill: NSColor {
         let hex = switch self {
-        case .cloud, .bubble, .shout, .box: 0xFFFFFF
+        case .cloud, .bubble, .shout, .box, .snowman: 0xFFFFFF
+        case .tree: 0xCBE5B8      // 말차라떼
         case .thought: 0xCFE4FF   // 베이비블루
         case .lime: 0xDDEDC2      // 피스타치오
         case .oval: 0xFFD6E0      // 딸기우유
@@ -94,6 +101,8 @@ enum Style: String, Codable, CaseIterable {
         case .rays: NSRect(x: 0.22, y: 0.3, width: 0.56, height: 0.4)
         case .potato: NSRect(x: 0.14, y: 0.12, width: 0.72, height: 0.76)
         case .shout: NSRect(x: 0.17, y: 0.12, width: 0.77, height: 0.72)
+        case .snowman: NSRect(x: 0.25, y: 0.3, width: 0.5, height: 0.62)
+        case .tree: NSRect(x: 0.28, y: 0.46, width: 0.44, height: 0.3)
         default: NSRect(x: 0.06, y: 0.08, width: 0.88, height: 0.84)
         }
     }
@@ -155,7 +164,27 @@ enum Style: String, Codable, CaseIterable {
                 (0.1, 0.04), (0.98, 0.0), (1.0, 0.86), (0.3, 0.9), (0.06, 1.0), (0.16, 0.8),
                 (0.0, 0.66), (0.1, 0.56), (0.02, 0.42), (0.12, 0.3), (0.04, 0.16),
             ])]
+        case .snowman:
+            // 머리·몸통·아랫단, 세 덩이를 살짝 찌그러지게 쌓는다.
+            return [blob(sub(0.3, 0, 0.4, 0.3), radii: [1.0, 0.95, 0.98, 0.93, 0.99, 0.96, 0.94, 1.0, 0.97]),
+                    blob(sub(0.17, 0.23, 0.66, 0.37), radii: [0.97, 1.0, 0.94, 0.98, 0.95, 1.0, 0.93, 0.98, 0.96, 1.0]),
+                    blob(sub(0.03, 0.54, 0.94, 0.46), radii: [1.0, 0.96, 0.99, 0.94, 0.98, 1.0, 0.95, 0.97, 0.93, 0.99, 0.96])]
+        case .tree:
+            // 가지 층마다 바깥으로 나갔다가 안쪽 아래로 접혀 들어오는 점을 번갈아 찍어 둥근 물결을 만든다.
+            let right: [(CGFloat, CGFloat)] = [(0.64, 0.18), (0.58, 0.2), (0.77, 0.38), (0.68, 0.4), (0.89, 0.58), (0.79, 0.6), (0.98, 0.79)]
+            let crown = [(0.5, 0.0)] + right + [(0.7, 0.82), (0.3, 0.82)] + right.reversed().map { (1 - $0.0, $0.1) }
+            return [smooth(crown.map { p($0.0, $0.1) }), NSBezierPath(rect: sub(0.4, 0.78, 0.2, 0.22))]
         }
+    }
+
+    /// 외곽선을 그린 뒤 위에 따로 칠하는 장식(눈사람의 당근 코).
+    func accents(in r: NSRect) -> [(path: NSBezierPath, color: NSColor)] {
+        guard self == .snowman else { return [] }
+        func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
+        let nose = NSBezierPath()
+        nose.move(to: p(0.45, 0.115)); nose.line(to: p(0.17, 0.15)); nose.line(to: p(0.45, 0.185))
+        nose.close()
+        return [(nose, NSColor(hex: 0xFF8552))]
     }
 
     /// 외곽선과 따로 그리는 선 장식(반짝이 빛줄기).
@@ -196,13 +225,18 @@ enum Style: String, Codable, CaseIterable {
         return path
     }
 
-    /// 반지름이 조금씩 다른 점들을 부드럽게 이어 울퉁불퉁한 덩어리를 만든다(Catmull-Rom).
+    /// 반지름이 조금씩 다른 점들을 부드럽게 이어 울퉁불퉁한 덩어리를 만든다.
     private func blob(_ r: NSRect, radii: [CGFloat]) -> NSBezierPath {
         let c = NSPoint(x: r.midX, y: r.midY), n = radii.count
-        let pts = radii.enumerated().map { i, k -> NSPoint in
+        return smooth(radii.enumerated().map { i, k -> NSPoint in
             let a = CGFloat(i) / CGFloat(n) * 2 * .pi
             return NSPoint(x: c.x + cos(a) * r.width / 2 * k, y: c.y + sin(a) * r.height / 2 * k)
-        }
+        })
+    }
+
+    /// 닫힌 꺾은선의 점들을 부드러운 곡선으로 잇는다(Catmull-Rom).
+    private func smooth(_ pts: [NSPoint]) -> NSBezierPath {
+        let n = pts.count
         let path = NSBezierPath()
         path.move(to: pts[0])
         for i in 0..<n {

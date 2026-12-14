@@ -236,6 +236,15 @@ final class NoteView: NSView, NSTextViewDelegate {
             rays.lineCapStyle = .round
             rays.stroke()
         }
+        // 눈사람의 당근 코
+        for accent in style.accents(in: r) {
+            accent.color.setFill()
+            accent.path.fill()
+            ink.setStroke()
+            accent.path.lineWidth = style.strokeWidth
+            accent.path.lineJoinStyle = .round
+            accent.path.stroke()
+        }
 
         if textView.string.isEmpty && !textView.isEditable {
             let hint = NSAttributedString(string: "Double-click to type", attributes: [

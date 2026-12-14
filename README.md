@@ -4,7 +4,7 @@
 
 Sticker notes that float on your screen (macOS).
 
-- 11 sticker shapes, including Cloud, Speech Bubble, Heart and Sparkle
+- 13 sticker shapes, including Cloud, Speech Bubble, Heart, Sparkle, Snowman and Tree
 - Turn **Always on Top** on or off per note. When it's off, the note stays behind other windows until you click the app
 - Pick a color (14 pastels + black), font size, font weight and alignment for each note
 - Add a new note straight from the menu bar icon, with a preview of every shape

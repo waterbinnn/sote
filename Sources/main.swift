@@ -11,7 +11,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--icon"), i + 1 < CommandLine.a
 // 개발용: `Sote --snapshot out.png` 로 모든 모양을 한 장의 이미지로 렌더링한다.
 if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
     let samples = Style.allCases.map(\.sample) + ["To do today: groceries, drop off the dry cleaning, call mom. Gym tomorrow for sure!"]
-    let canvas = FlippedView(frame: NSRect(x: 0, y: 0, width: 640, height: 760))
+    let canvas = FlippedView(frame: NSRect(x: 0, y: 0, width: 640, height: 900))
     var x: CGFloat = 10, y: CGFloat = 10, rowH: CGFloat = 0
     for (style, text) in zip(Style.allCases + [.cloud], samples) {
         let size = style.defaultSize
